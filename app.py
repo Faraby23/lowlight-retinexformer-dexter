@@ -2,7 +2,7 @@
 import io, os, time
 import numpy as np, pandas as pd, altair as alt, streamlit as st, torch, torch.nn.functional as F
 from PIL import Image
-from model import Retinexformer, RetinexformerNoIG, UNetBaseline, DnCNN, count_params
+from model import Retinexformer, UNetBaseline, count_params
 
 st.set_page_config(page_title="Low-Light Denoising · Dexter", page_icon="🌙", layout="wide")
 torch.set_num_threads(max(1, os.cpu_count() or 1))
@@ -10,13 +10,10 @@ MAX_SIDE = 1200  # foto besar diperkecil supaya tetap cepat di CPU server
 
 # nama file bobot di folder weights/  ->  (label, kelas model)
 WEIGHTS = {
-    "retinexformer.pth": ("Retinexformer (E2)", Retinexformer),
-    "retinexformer_noIG.pth": ("Retinexformer tanpa IG (E3)", RetinexformerNoIG),
-    "unet_baseline.pth": ("U-Net (E1)", UNetBaseline),
-    "dncnn.pth": ("DnCNN", DnCNN),
+    "retinexformer.pth": ("Retinexformer (model utama)", Retinexformer),
+    "unet_baseline.pth": ("U-Net (baseline)", UNetBaseline),
 }
-WARNA = {"Input": "#9AA3AF", "U-Net (E1)": "#4C78A8", "Retinexformer tanpa IG (E3)": "#F2B544",
-         "Retinexformer (E2)": "#D9480F", "DnCNN": "#6B8E23"}
+WARNA = {"Input": "#9AA3AF", "U-Net (baseline)": "#4C78A8", "Retinexformer (model utama)": "#D9480F"}
 
 @st.cache_resource
 def load_models():
@@ -59,7 +56,7 @@ models = load_models()
 if not models:
     st.error("Bobot model belum ada. Letakkan retinexformer.pth di folder weights/."); st.stop()
 
-tab_coba, tab_banding, tab_hasil = st.tabs(["🖼️ Coba model", "📊 Bandingkan semua model", "📈 Hasil evaluasi"])
+tab_coba, tab_banding, tab_hasil = st.tabs(["🖼️ Coba model", "📊 Bandingkan model", "📈 Hasil evaluasi"])
 examples = sorted(f for f in os.listdir("examples") if f.lower().endswith((".png", ".jpg", ".jpeg"))) \
     if os.path.isdir("examples") else []
 
@@ -90,7 +87,7 @@ with tab_coba:
 
 # ---------------- Tab 2: semua model pada satu foto ----------------
 with tab_banding:
-    st.write("Semua model memproses foto yang sama, lalu hasil, waktu proses, dan kecerahannya dibandingkan.")
+    st.write("Retinexformer dan U-Net memproses foto yang sama, lalu hasil, waktu proses, kecerahan, dan kontrasnya dibandingkan.")
     img2 = pilih_gambar("banding")
     if img2 is not None:
         hasil, rows = {}, []
@@ -122,9 +119,9 @@ with tab_hasil:
     else:
         df = pd.read_csv(path)
         df.columns = ["Dataset", "Model", "PSNR", "SSIM", "LPIPS", "Param", "Inferensi"]
-        ganti = {"Input (tanpa enhancement)": "Input", "U-Net (E1, baseline)": "U-Net (E1)",
-                 "Retinexformer tanpa IG (E3, ablation)": "Retinexformer tanpa IG (E3)",
-                 "Retinexformer (E2, model utama)": "Retinexformer (E2)", "DnCNN (E1, opsional)": "DnCNN"}
+        ganti = {"Input (tanpa enhancement)": "Input", "U-Net (E1, baseline)": "U-Net (baseline)",
+                 "Retinexformer (E2, model utama)": "Retinexformer (model utama)"}
+        df = df[df["Model"].isin(ganti)].copy()
         df["Model"] = df["Model"].replace(ganti)
         df["Dataset"] = df["Dataset"].str.replace(r"\s*\(.*", "", regex=True)
         st.write("Hasil evaluasi pada data uji LOL-v1 (15 citra) dan LOL-v2 Real (100 citra, tanpa training ulang). "
@@ -134,19 +131,17 @@ with tab_hasil:
         b.altair_chart(bar(df, "Dataset", "SSIM", "Model", "SSIM — makin tinggi makin baik", ".3f"), width="stretch")
         c.altair_chart(bar(df, "Dataset", "LPIPS", "Model", "LPIPS — makin rendah makin baik", ".3f"), width="stretch")
 
-        st.subheader("Ablation: pengaruh panduan iluminasi (E2 − E3)")
-        ab = []
+        st.subheader("Selisih Retinexformer terhadap U-Net")
+        sel = []
         for d in df.Dataset.unique():
-            e2 = df[(df.Dataset == d) & (df.Model == "Retinexformer (E2)")]
-            e3 = df[(df.Dataset == d) & (df.Model == "Retinexformer tanpa IG (E3)")]
-            e1 = df[(df.Dataset == d) & (df.Model == "U-Net (E1)")]
-            if len(e2) and len(e3):
-                ab.append({"Dataset": d, "ΔPSNR E2−E3 (dB)": e2.PSNR.iloc[0] - e3.PSNR.iloc[0],
-                           "ΔSSIM E2−E3": e2.SSIM.iloc[0] - e3.SSIM.iloc[0],
-                           "ΔLPIPS E2−E3 (negatif = lebih baik)": e2.LPIPS.iloc[0] - e3.LPIPS.iloc[0],
-                           "ΔPSNR E2−E1 (dB)": e2.PSNR.iloc[0] - e1.PSNR.iloc[0] if len(e1) else np.nan})
-        if ab:
-            st.dataframe(pd.DataFrame(ab).style.format(precision=4), hide_index=True, width="stretch")
+            rf = df[(df.Dataset == d) & (df.Model == "Retinexformer (model utama)")]
+            un = df[(df.Dataset == d) & (df.Model == "U-Net (baseline)")]
+            if len(rf) and len(un):
+                sel.append({"Dataset": d, "ΔPSNR (dB)": rf.PSNR.iloc[0] - un.PSNR.iloc[0],
+                            "ΔSSIM": rf.SSIM.iloc[0] - un.SSIM.iloc[0],
+                            "ΔLPIPS (negatif = lebih baik)": rf.LPIPS.iloc[0] - un.LPIPS.iloc[0]})
+        if sel:
+            st.dataframe(pd.DataFrame(sel).style.format(precision=4), hide_index=True, width="stretch")
 
         st.subheader("Kecepatan dan ukuran model")
         sp = df[(df.Inferensi != "-") & (df.Dataset == df.Dataset.iloc[0])].copy()
@@ -157,7 +152,7 @@ with tab_hasil:
         k2.altair_chart(bar(sp, "Kelompok", "Param", "Model", "Parameter (juta)", ".2f"), width="stretch")
 
         with st.expander("Tabel lengkap"):
-            st.dataframe(pd.read_csv(path), hide_index=True, width="stretch")
+            st.dataframe(df, hide_index=True, width="stretch")
 
 st.divider()
 st.caption("Hasil terbaik pada foto yang gelap merata; foto yang sebagian sudah terang berada di luar distribusi data latih. "
