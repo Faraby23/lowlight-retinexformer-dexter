@@ -113,19 +113,21 @@ with tab_banding:
 
 # ---------------- Tab 3: hasil eksperimen ----------------
 with tab_hasil:
-    path = "results/tabel_hasil_lengkap.csv"
+    path = "results/tabel_hasil_final.csv"
     if not os.path.exists(path):
-        st.info("Letakkan tabel_hasil_lengkap.csv dari Google Drive di folder results/.")
+        st.info("Letakkan tabel_hasil_final.csv di folder results/.")
     else:
-        df = pd.read_csv(path)
-        df.columns = ["Dataset", "Model", "PSNR", "SSIM", "LPIPS", "Param", "Inferensi"]
-        ganti = {"Input (tanpa enhancement)": "Input", "U-Net (E1, baseline)": "U-Net (baseline)",
-                 "Retinexformer (E2, model utama)": "Retinexformer (model utama)"}
-        df = df[df["Model"].isin(ganti)].copy()
-        df["Model"] = df["Model"].replace(ganti)
-        df["Dataset"] = df["Dataset"].str.replace(r"\s*\(.*", "", regex=True)
-        st.write("Hasil evaluasi pada data uji LOL-v1 (15 citra) dan LOL-v2 Real (100 citra, tanpa training ulang). "
-                 "Model dilatih dari nol pada LOL-v1 di GPU T4 Google Colab.")
+        df_all = pd.read_csv(path)
+        st.write("Hasil evaluasi pada data uji yang tidak dipakai saat training. Model dilatih dari nol pada "
+                 "LOL-v1 (485 pasang) di GPU T4 Google Colab.")
+        st.warning("**Catatan data leakage:** 91 dari 100 ground truth LOL-v2 Real Test identik persis (hash MD5) "
+                   "dengan citra latih LOL-v1. Karena itu uji generalisasi yang valid hanya memakai **9 citra LOL-v2 "
+                   "yang tidak duplikat**. Hasil 100 citra tidak dipakai untuk menarik kesimpulan.")
+        tampil_bocor = st.checkbox("Tampilkan juga hasil LOL-v2 100 citra (bocor) sebagai pembanding", value=False)
+        df = df_all if tampil_bocor else df_all[df_all.Status == "valid"]
+        df = df.copy()
+        df["Dataset"] = df.apply(lambda r: f"LOL-v2 ({r['Jumlah citra']} citra, bocor)" if r.Status == "bocor"
+                                 else f"{r.Dataset} ({r['Jumlah citra']} citra)", axis=1)
         a, b, c = st.columns(3)
         a.altair_chart(bar(df, "Dataset", "PSNR", "Model", "PSNR (dB) — makin tinggi makin baik"), width="stretch")
         b.altair_chart(bar(df, "Dataset", "SSIM", "Model", "SSIM — makin tinggi makin baik", ".3f"), width="stretch")
@@ -140,19 +142,20 @@ with tab_hasil:
                 sel.append({"Dataset": d, "ΔPSNR (dB)": rf.PSNR.iloc[0] - un.PSNR.iloc[0],
                             "ΔSSIM": rf.SSIM.iloc[0] - un.SSIM.iloc[0],
                             "ΔLPIPS (negatif = lebih baik)": rf.LPIPS.iloc[0] - un.LPIPS.iloc[0]})
-        if sel:
-            st.dataframe(pd.DataFrame(sel).style.format(precision=4), hide_index=True, width="stretch")
+        st.dataframe(pd.DataFrame(sel).style.format(precision=4), hide_index=True, width="stretch")
+        st.caption("Pada 9 citra LOL-v2 yang bersih, Retinexformer tetap unggul, tetapi selisihnya kecil (+0,86 dB) "
+                   "dan jumlah citranya sedikit, sehingga bukti generalisasinya masih lemah.")
 
         st.subheader("Kecepatan dan ukuran model")
-        sp = df[(df.Inferensi != "-") & (df.Dataset == df.Dataset.iloc[0])].copy()
-        sp["Inferensi"] = sp.Inferensi.astype(float); sp["Param"] = sp.Param.astype(float); sp["Kelompok"] = "GPU T4, 600×400"
+        sp = df_all[(df_all.Dataset == "LOL-v1") & df_all.Inferensi.notna()].copy()
+        sp["Kelompok"] = "GPU T4, 600×400"
         k1, k2 = st.columns(2)
         k1.altair_chart(bar(sp, "Kelompok", "Inferensi", "Model", "Waktu inferensi (ms/citra) — makin rendah makin cepat", ".1f"), width="stretch")
         sp["Kelompok"] = "Jumlah parameter"
         k2.altair_chart(bar(sp, "Kelompok", "Param", "Model", "Parameter (juta)", ".2f"), width="stretch")
 
         with st.expander("Tabel lengkap"):
-            st.dataframe(df, hide_index=True, width="stretch")
+            st.dataframe(df_all, hide_index=True, width="stretch")
 
 st.divider()
 st.caption("Hasil terbaik pada foto yang gelap merata; foto yang sebagian sudah terang berada di luar distribusi data latih. "

@@ -1,0 +1,10 @@
+Dataset,Jumlah citra,Model,PSNR,SSIM,LPIPS,Param,Inferensi,Status
+LOL-v1,15,Input,7.77,0.1914,0.5596,,,valid
+LOL-v1,15,U-Net (baseline),18.37,0.7208,0.2739,0.47,17.6,valid
+LOL-v1,15,Retinexformer (model utama),21.42,0.7725,0.2137,1.61,123.8,valid
+LOL-v2 bersih,9,Input,9.42,0.1113,0.6684,,,valid
+LOL-v2 bersih,9,U-Net (baseline),19.27,0.7332,0.3051,0.47,17.6,valid
+LOL-v2 bersih,9,Retinexformer (model utama),20.13,0.7535,0.2618,1.61,125.0,valid
+LOL-v2 100 (bocor),100,Input,9.72,0.1960,0.5195,,,bocor
+LOL-v2 100 (bocor),100,U-Net (baseline),20.03,0.7712,0.2240,0.47,17.6,bocor
+LOL-v2 100 (bocor),100,Retinexformer (model utama),24.32,0.8211,0.1705,1.61,125.0,bocor
