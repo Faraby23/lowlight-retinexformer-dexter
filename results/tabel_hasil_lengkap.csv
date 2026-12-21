@@ -1,0 +1,9 @@
+Dataset,Model,PSNR (dB) ↑,SSIM ↑,LPIPS ↓,Param (M),Inferensi (ms/citra)
+LOL-v1 (15 citra),Input (tanpa enhancement),7.77,0.1914,0.5596,-,-
+LOL-v1 (15 citra),"U-Net (E1, baseline)",18.37,0.7208,0.2739,0.47,17.6
+LOL-v1 (15 citra),"Retinexformer tanpa IG (E3, ablation)",21.18,0.7763,0.2072,1.61,123.8
+LOL-v1 (15 citra),"Retinexformer (E2, model utama)",21.42,0.7725,0.2137,1.61,123.8
+"LOL-v2 Real (100 citra, E4)",Input (tanpa enhancement),9.72,0.196,0.5195,-,-
+"LOL-v2 Real (100 citra, E4)","U-Net (E1, baseline)",20.03,0.7712,0.224,0.47,17.6
+"LOL-v2 Real (100 citra, E4)","Retinexformer tanpa IG (E3, ablation)",24.24,0.828,0.1656,1.61,126.9
+"LOL-v2 Real (100 citra, E4)","Retinexformer (E2, model utama)",24.32,0.8211,0.1705,1.61,125.0
