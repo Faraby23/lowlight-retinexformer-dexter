@@ -1,12 +1,12 @@
 # Aplikasi web Streamlit — Denoising Citra Low-Light dengan Retinexformer (Kelompok Dexter)
-import io, os, time
+import gc, io, os, time
 import numpy as np, pandas as pd, altair as alt, streamlit as st, torch, torch.nn.functional as F
 from PIL import Image
 from model import Retinexformer, UNetBaseline, count_params
 
 st.set_page_config(page_title="Low-Light Denoising · Dexter", page_icon="🌙", layout="wide")
-torch.set_num_threads(max(1, os.cpu_count() or 1))
-MAX_SIDE = 1200  # foto besar diperkecil supaya tetap cepat di CPU server
+torch.set_num_threads(2)
+MAX_SIDE = 640   # foto diperkecil ke ±640 px (setara ukuran LOL 600×400) supaya muat di RAM server gratis
 
 # nama file bobot di folder weights/  ->  (label, kelas model)
 WEIGHTS = {
@@ -26,13 +26,15 @@ def load_models():
             models[label] = m.eval()
     return models
 
-@torch.no_grad()
+@torch.inference_mode()
 def enhance(model, img_uint8, mult=8):
     x = torch.from_numpy(img_uint8).permute(2, 0, 1)[None].float().div(255)
     H, W = x.shape[-2:]
     x = F.pad(x, (0, (mult - W % mult) % mult, 0, (mult - H % mult) % mult), mode="reflect")
     y = model(x)[..., :H, :W].clamp(0, 1)
-    return (y[0].permute(1, 2, 0).numpy() * 255).round().astype(np.uint8)
+    out = (y[0].permute(1, 2, 0).numpy() * 255).round().astype(np.uint8)
+    del x, y; gc.collect()
+    return out
 
 def to_png(arr):
     buf = io.BytesIO(); Image.fromarray(arr).save(buf, format="PNG"); return buf.getvalue()
